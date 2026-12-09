@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "darkchat-cli"
+version = "1.0.0"
+description = "DarkChat в терминале"
+requires-python = ">=3.10"
+dependencies = ["requests", "mcp"]
+
+[project.scripts]
+darkchat = "cli:main"
+
+[tool.setuptools]
+py-modules = ["cli", "core", "local_tools", "mcp_client", "tokens", "vault"]
