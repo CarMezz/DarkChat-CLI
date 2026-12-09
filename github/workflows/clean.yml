@@ -22,5 +22,4 @@ jobs:
           git config user.email "actions@github.com"
           git add -A
           git commit -m "Clean repo" || exit 0
-          git pu
-sh
+          git push
