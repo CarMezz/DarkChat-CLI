@@ -1,0 +1,36 @@
+name: Unpack
+on:
+  push:
+    paths:
+      - DarkChat-CLI.zip
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack
+        run: |
+          set -e
+          unzip -qo DarkChat-CLI.zip -d _tmp
+          src=$(dirname "$(find _tmp -name cli.py | head -n1)")
+          rm -f "$src/README.md"
+          cp -r "$src"/. .
+          rm -rf _tmp DarkChat-CLI.zip
+          for f in install.ps1 install.sh; do
+            [ -f "$f" ] || continue
+            sed -i "s|USER/REPO|${{ github.repository }}|" "$f"
+            sed -i "s|heads/main|heads/${{ github.ref_name }}|" "$f"
+          done
+          ls -la
+      - name: Commit
+        run: |
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git add -A
+          git commit -m unpack || exit 0
+          git push
