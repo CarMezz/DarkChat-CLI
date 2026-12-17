@@ -59,6 +59,8 @@ DEFAULT_CFG = {
     "approve": "smart",    # ask - спрашивать всегда, smart - только про изменяющие, auto - не спрашивать
     "daily_limit": 0,      # лимит токенов в сутки, 0 = без лимита (/usage limit)
     "max_steps": 8,        # максимум раундов вызова инструментов за один вопрос
+    "ssh_host": "",        # активный SSH-сервер по умолчанию (/ssh)
+    "ssh_hosts": {},       # сохранённые SSH-профили (/ssh add)
     "mcp_servers": {
         "files": {
             "command": "npx",
@@ -105,9 +107,14 @@ def load_cfg():
     cfg["providers"] = provs
     if cfg.get("provider") not in provs:
         cfg["provider"] = next(iter(provs))
+    if not isinstance(cfg.get("ssh_hosts"), dict):
+        cfg["ssh_hosts"] = {}
+    if cfg.get("ssh_host") not in cfg["ssh_hosts"]:
+        cfg["ssh_host"] = next(iter(cfg["ssh_hosts"]), "")
     ms = cfg.get("mcp_servers")
     if isinstance(ms, dict):
         ms.setdefault("apps", {"builtin": "apps"})
+        ms.setdefault("ssh", {"builtin": "ssh"})
     if plain_secrets and vault.available():
         try:
             save_cfg(cfg)  # старый config.json с открытыми ключами -> перезаписываем зашифрованным
@@ -145,11 +152,15 @@ PROV_KEYS = ("api_base", "api_key", "model", "models", "extra_models")
 
 
 def secret_slots(cfg):
-    # (словарь, ключ) для каждого непустого секрета: ключи API и токен Telegram-бота
+    # (словарь, ключ) для каждого непустого секрета: ключи API, токен бота и пароли SSH
     slots = [(cfg, k) for k in SECRET_KEYS]
     for pr in (cfg.get("providers") or {}).values():
         if isinstance(pr, dict):
             slots.append((pr, "api_key"))
+    for host in (cfg.get("ssh_hosts") or {}).values():
+        if isinstance(host, dict):
+            slots.append((host, "password"))
+            slots.append((host, "passphrase"))
     return [(d, k) for d, k in slots if isinstance(d.get(k), str) and d[k]]
 
 
@@ -180,6 +191,11 @@ def save_cfg(cfg):
         d[k] = vault.protect(d[k])
     tmp = CFG_PATH.with_suffix(".tmp")
     tmp.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+    if os.name != "nt":
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
     os.replace(tmp, CFG_PATH)
 
 

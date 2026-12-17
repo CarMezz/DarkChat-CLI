@@ -33,7 +33,7 @@ def _attr(obj, *names):
 
 
 class McpManager:
-    def __init__(self):
+    def __init__(self, builtins=None):
         self.loop = None
         self.sessions = {}   # server -> ClientSession
         self.stops = {}      # server -> asyncio.Event
@@ -45,6 +45,7 @@ class McpManager:
         self.names = {}
         self.lock = threading.Lock()
         self.local = {}      # встроенные серверы (без процесса и без пакета mcp)
+        self.builtin_factories = dict(builtins or {})
         self._imgs = []      # картинки из результатов инструментов: (mime, base64)
 
     @property
@@ -80,8 +81,15 @@ class McpManager:
 
     def _add_builtin(self, name, cfg):
         try:
-            import local_tools
-            mod = local_tools.make(cfg)
+            kind = cfg.get("builtin")
+            if kind in self.builtin_factories:
+                mod = self.builtin_factories[kind](cfg)
+            elif kind == "ssh":
+                import ssh_tools
+                mod = ssh_tools.make(cfg)
+            else:
+                import local_tools
+                mod = local_tools.make(cfg)
             self.local[name] = mod
             specs = [SimpleNamespace(
                 name=t["name"], description=t["description"], inputSchema=t["schema"],
@@ -137,7 +145,10 @@ class McpManager:
     def call(self, oname, args):
         server, tname = self.map[oname]
         if server in self.local:
-            return self.local[server].call(tname, args)[:MAX_RESULT]
+            text = str(self.local[server].call(tname, args))
+            if len(text) > MAX_RESULT:
+                text = text[:MAX_RESULT] + "\n...[обрезано]"
+            return text
 
         async def _c():
             return await self.sessions[server].call_tool(tname, args)
